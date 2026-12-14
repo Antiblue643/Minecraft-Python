@@ -22,6 +22,7 @@ _MP_ENTITY_KIND_BY_CLASS = {
     ("game.entities.pig", "Pig"): "pig",
     ("game.entities.cow", "Cow"): "cow",
     ("game.entities.sheep", "Sheep"): "sheep",
+    ("game.entities.wolf", "Wolf"): "wolf",
     ("game.entities.chicken", "Chicken"): "chicken",
     ("game.entities.zombie", "Zombie"): "zombie",
     ("game.entities.pigzombie", "ZombiePigman"): "zombie_pigman",
@@ -1522,6 +1523,19 @@ class MultiplayerSession:
         }
         if kind == "sheep":
             common["fleece_color"] = int(getattr(entity, "fleece_color", 0)) & 15
+        if kind == "wolf":
+            common.update({
+                "wolf_owner": str(getattr(entity, "owner", "") or "")[:16],
+                "wolf_angry": bool(getattr(entity, "angry", False)),
+                "wolf_sitting": bool(getattr(entity, "sitting", False)),
+                "wolf_looks_with_interest": bool(getattr(entity, "looks_with_interest", False)),
+                "wolf_interest_angle": float(getattr(entity, "interest_angle", 0.0)),
+                "wolf_prev_interest_angle": float(getattr(entity, "prev_interest_angle", 0.0)),
+                "wolf_is_wet": bool(getattr(entity, "is_wet", False)),
+                "wolf_is_shaking": bool(getattr(entity, "is_shaking", False)),
+                "wolf_shake_progress": float(getattr(entity, "shake_progress", 0.0)),
+                "wolf_prev_shake_progress": float(getattr(entity, "prev_shake_progress", 0.0)),
+            })
         if kind == "squid":
             common.update({
                 "swim_phase": getattr(entity, "swim_phase", 0.0),
@@ -1759,8 +1773,9 @@ class MultiplayerSession:
         from game.entities.giant import Giant
         from game.entities.ghast import Ghast
         from game.entities.squid import Squid
+        from game.entities.wolf import Wolf
         return {
-            "zombie_pigman": ZombiePigman,
+            "zombie_pigman": ZombiePigman, "wolf": Wolf,
             "pig": Pig, "cow": Cow, "sheep": Sheep, "chicken": Chicken,
             "zombie": Zombie, "skeleton": Skeleton, "creeper": Creeper,
             "spider": Spider, "slime": Slime, "giant": Giant,
@@ -1895,6 +1910,10 @@ class MultiplayerSession:
                     setter(int(state.get("slime_size", 1)))
             if state["kind"] == "sheep":
                 entity.set_fleece_color(int(state.get("fleece_color", 0)))
+            elif state["kind"] == "wolf":
+                entity.set_owner(state.get("wolf_owner", ""))
+                entity.set_angry(bool(state.get("wolf_angry", False)))
+                entity.set_sitting(bool(state.get("wolf_sitting", False)))
         entity._mp_remote_entity = True
         entity._mp_remote_item = state["kind"] == "item"
         entity._mp_kind = state["kind"]
@@ -2010,6 +2029,23 @@ class MultiplayerSession:
                 entity.sheared = state["sheared"]
                 if state["kind"] == "sheep":
                     entity.set_fleece_color(state.get("fleece_color", 0))
+                elif state["kind"] == "wolf":
+                    was_shaking = bool(getattr(entity, "is_shaking", False))
+                    entity.set_owner(state.get("wolf_owner", ""))
+                    entity.set_angry(state.get("wolf_angry", False))
+                    entity.set_sitting(state.get("wolf_sitting", False))
+                    entity.looks_with_interest = state.get("wolf_looks_with_interest", False)
+                    entity.interest_angle = state.get("wolf_interest_angle", 0.0)
+                    entity.prev_interest_angle = state.get("wolf_prev_interest_angle", entity.interest_angle)
+                    entity.is_wet = state.get("wolf_is_wet", False)
+                    entity.is_shaking = state.get("wolf_is_shaking", False)
+                    entity.shake_progress = state.get("wolf_shake_progress", 0.0)
+                    entity.prev_shake_progress = state.get("wolf_prev_shake_progress", entity.shake_progress)
+                    if entity.is_shaking and not was_shaking:
+                        entity._play_world_sound(
+                            "mob.wolf.shake", volume=1.0, pitch=1.0,
+                            position=entity.pos,
+                        )
                 elif state["kind"] == "squid":
                     entity.swim_phase = state["swim_phase"]
                     entity.prev_swim_phase = state["prev_swim_phase"]
@@ -3661,6 +3697,12 @@ class MultiplayerSession:
             except Exception:
                 return
         target.attack_entity_from(attacker, damage)
+        if bool(getattr(target, "is_living_entity", False)):
+            try:
+                from game.entities.wolf import command_owned_wolves_to_attack
+                command_owned_wolves_to_attack(attacker, target)
+            except Exception:
+                pass
 
     def _handle_entity_interact_request(self, event: dict) -> None:
         if self.mode != "host" or self.server is None:
@@ -3774,6 +3816,59 @@ class MultiplayerSession:
                 held.count -= 1
                 if held.count <= 0:
                     inventory.set_stack(slot, None)
+                self._save_remote_inventory(player_id, remote)
+            return
+        if action in {"wolf_tame", "wolf_feed", "wolf_sit"}:
+            from game.entities.wolf import Wolf
+            if (float(getattr(remote, "health", 20.0)) <= 0.0
+                    or not isinstance(target, Wolf) or target.dead
+                    or float(getattr(target, "health", 0.0)) <= 0.0):
+                return
+            inventory = getattr(remote, "inventory", None)
+            held = inventory.get_active_item() if inventory is not None else None
+            held_id = str(getattr(held, "id", "")) if held is not None else ""
+            if action == "wolf_tame":
+                if target.is_tamed or target.angry or held_id != "bone":
+                    return
+            elif action == "wolf_feed":
+                if (not target.is_tamed or held_id != "raw_porkchop"
+                        or target.health >= target.HEALTH):
+                    return
+            elif not target.is_owner(remote):
+                return
+            bounds_getter = getattr(target, "get_interaction_bounds", None)
+            if callable(bounds_getter):
+                try:
+                    min_x, min_y, min_z, max_x, max_y, max_z = bounds_getter()
+                except Exception:
+                    return
+            else:
+                width, height, depth = target.size
+                min_x, min_y, min_z = (
+                    target.pos[0] - width * 0.5, target.pos[1], target.pos[2] - depth * 0.5
+                )
+                max_x, max_y, max_z = (
+                    target.pos[0] + width * 0.5, target.pos[1] + height,
+                    target.pos[2] + depth * 0.5,
+                )
+            eye_x = float(remote.pos[0])
+            eye_y = float(remote.pos[1]) + 1.62
+            eye_z = float(remote.pos[2])
+            near_x = min(max(eye_x, min_x), max_x)
+            near_y = min(max(eye_y, min_y), max_y)
+            near_z = min(max(eye_z, min_z), max_z)
+            dx, dy, dz = eye_x - near_x, eye_y - near_y, eye_z - near_z
+            reach = 4.5 + float(getattr(target, "collision_border_size", 0.1))
+            if dx * dx + dy * dy + dz * dz > reach * reach:
+                return
+            can_see = getattr(target, "can_entity_be_seen", None)
+            if callable(can_see):
+                try:
+                    if not can_see(remote):
+                        return
+                except Exception:
+                    return
+            if target.interact(remote):
                 self._save_remote_inventory(player_id, remote)
             return
         if action != "furnace_fuel":
@@ -3968,6 +4063,11 @@ class MultiplayerSession:
                 take_damage(damage, source="player", attacker=attacker)
         else:
             target.attack_entity_from(attacker, damage)
+        try:
+            from game.entities.wolf import command_owned_wolves_to_attack
+            command_owned_wolves_to_attack(attacker, target)
+        except Exception:
+            pass
 
     def _is_remote_player_connected(self, player_id: int) -> bool:
         if self.server is None:

@@ -344,6 +344,31 @@ class SmokeParticle(Particle):
         self.scale = self._base_scale * min(1.0, self.age / max(1, self.max_age) * 32.0)
 
 
+class HeartParticle(Particle):
+
+    def __init__(self, x, y, z, mx=0.0, my=0.0, mz=0.0):
+        super().__init__(x, y, z, mx, my, mz)
+        self.tex_index = 80  
+        self.motion[0] = float(mx) * 0.2 + (random.random() - 0.5) * 0.02
+        self.motion[1] = 0.08 + max(0.0, float(my)) * 0.1
+        self.motion[2] = float(mz) * 0.2 + (random.random() - 0.5) * 0.02
+        self.scale *= 1.25
+        self.max_age = 16
+        self.gravity = 0.0
+        self.no_clip = True
+
+    def update(self, world=None):
+        self.prev_pos[:] = self.pos
+        self.age += 1
+        if self.age >= self.max_age:
+            self.dead = True
+            return
+        self._move(world)
+        self.motion[0] *= 0.86
+        self.motion[1] *= 0.86
+        self.motion[2] *= 0.86
+
+
 class BubbleParticle(Particle):
     def __init__(self, x, y, z, mx=0.0, my=0.0, mz=0.0):
         super().__init__(x, y, z, mx, my, mz)
@@ -799,6 +824,7 @@ _PARTICLE_TYPES = {
     "SnowballPoofParticle": SnowballPoofParticle,
     "SlimeParticle": SlimeParticle,
     "SmokeParticle": SmokeParticle,
+    "HeartParticle": HeartParticle,
     "BubbleParticle": BubbleParticle,
     "SplashParticle": SplashParticle,
     "RainParticle": RainParticle,

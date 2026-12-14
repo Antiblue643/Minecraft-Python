@@ -53,6 +53,15 @@
       "id": 297,
       "javaName": "bread"
     },
+    "cookie": {
+      "texture": 92,
+      "type": "food",
+      "hold": "generic",
+      "foodpoints": 1,
+      "stack": 8,
+      "id": 357,
+      "javaName": "cookie"
+    },
     "brick": {
       "texture": 22,
       "type": "generic",

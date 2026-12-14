@@ -66,6 +66,9 @@
     "chicken": {
       "legacy_id": "Chicken"
     },
+    "wolf": {
+      "legacy_id": "Wolf"
+    },
     "squid": {
       "legacy_id": "Squid"
     }

@@ -62,8 +62,9 @@ class Block:
             from game.content_data import load_block_definitions
             cls._block_defs = load_block_definitions()
         if cls._model_defs is None:
-            with open("game/data/model.json") as f:
-                cls._model_defs = json.load(f)["models"]
+            from copy import deepcopy
+            from game.block.models import MODELS
+            cls._model_defs = deepcopy(MODELS)
 
     @classmethod
     def _get_texture(cls):
@@ -1526,7 +1527,7 @@ class Block:
                 faces_def[side_index] = 68
 
         if is_list and self.block_type in (
-            "furnace", "furnace_lit", "chest", "dispenser", "pumpkin", "jack_o_lantern",
+            "furnace", "furnace_lit", "chest", "locked_chest", "dispenser", "pumpkin", "jack_o_lantern",
         ) and not (
             self.block_type == "chest" and getattr(self, "_chest_faces_override", False)
         ):

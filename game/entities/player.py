@@ -102,6 +102,7 @@ class Player(Entity):
         self.fishing_hook = None
         self.health = 20
         self.prev_health = 20
+        self.last_damage_attacker = None
         self.hearts_life = 0
         self.hurt_time = 0
         self.max_hurt_time = 10
@@ -132,6 +133,7 @@ class Player(Entity):
         self.sleep_timer = 0
         self._sleep_tick_accum = 0.0
         self.bed_location = None  
+        self.spawn_coordinate = None  
         self._distance_walked = 0.0
         self._fall_distance = 0.0
         self._fall_pending = 0.0
@@ -245,6 +247,35 @@ class Player(Entity):
     def on_fishing_hook_hit(self, attacker=None) -> bool:
         return self.on_zero_damage_projectile_hit(attacker)
 
+    def _alert_owned_wolves(self, attacker) -> None:
+        if attacker is None:
+            return
+        attacker = getattr(attacker, "shooting_entity", None) or attacker
+        if (not getattr(attacker, "is_living_entity", False)
+                and type(attacker).__name__ not in {"Player", "RemotePlayer"}):
+            return
+        if type(attacker).__name__ in {"Creeper", "Ghast"}:
+            return
+        world = Entity.world
+        if world is None:
+            return
+        owner_name = str(getattr(self, "skin_username", "") or "").casefold()
+        if not owner_name:
+            return
+        from game.entities.wolf import Wolf
+        for wolf in tuple(getattr(world, "entities", ()) or ()):
+            if not isinstance(wolf, Wolf) or not wolf.is_tamed or wolf.player_to_attack is not None:
+                continue
+            if str(getattr(wolf, "owner", "") or "").casefold() != owner_name:
+                continue
+            dx = float(wolf.pos[0]) - float(self.pos[0])
+            dy = float(wolf.pos[1]) - float(self.pos[1])
+            dz = float(wolf.pos[2]) - float(self.pos[2])
+            if abs(dx) > 16.0 or abs(dz) > 16.0 or abs(dy) > 4.0:
+                continue
+            wolf.set_sitting(False)
+            wolf.player_to_attack = attacker
+
     def damage_player(self, amount, source="generic", *, bypass_armor=False,
                       force=False, attacker=None, bypass_gamemode=False):
         amount = max(0, int(amount))
@@ -270,6 +301,9 @@ class Player(Entity):
         if amount <= 0:
             return False
 
+        damage_source = getattr(attacker, "shooting_entity", None) or attacker
+        self.last_damage_attacker = damage_source
+        self._alert_owned_wolves(damage_source)
         damage = amount
         if not bypass_armor:
             armor_points = self.inventory.get_total_armor_value()
@@ -356,6 +390,7 @@ class Player(Entity):
         self.size = (0.6, 1.8, 0.6)
         self.yaw = self.pitch = 0.0
         self.health = self.prev_health = 20
+        self.last_damage_attacker = None
         self.hearts_life = self.hurt_time = 0
         self.max_hurt_time = 10
         self.attacked_at_yaw = 0.0
@@ -998,6 +1033,13 @@ class Player(Entity):
         else:
             attack(self, damage)
 
+        if bool(getattr(entity, "is_living_entity", False)):
+            try:
+                from game.entities.wolf import command_owned_wolves_to_attack
+                command_owned_wolves_to_attack(self, entity)
+            except Exception:
+                pass
+
         if held is not None and bool(getattr(entity, "is_living_entity", False)):
             wear = item_hit_entity_wear(Item.definition(held.id))
             if wear > 0:
@@ -1316,6 +1358,13 @@ class Player(Entity):
                 stack, scatter_position(block_pos, random),
                 pickup_delay=self.BREAK_PICKUP_DELAY,
             ))
+        if block_type == "crops":
+            for _ in range(3):
+                if random.randrange(15) <= int(meta):
+                    self.world.spawn_entity(ItemEntity(
+                        ItemStack("seeds", 1), scatter_position(block_pos, random),
+                        pickup_delay=self.BREAK_PICKUP_DELAY,
+                    ))
 
     def _wear_held_item(self, held):
         amount = wear_from_breaking(held)
@@ -1877,12 +1926,14 @@ class Player(Entity):
                 pass
         return True
 
-    def wake_up_player(self, reset_timer: bool = True, update_world_flag: bool = True) -> None:
+    def wake_up_player(self, reset_timer: bool = True, update_world_flag: bool = True,
+                       set_spawn: bool = False) -> None:
         from game.block.bed import bed_set_occupied, bed_exit_position
         from game.entities.entity import Entity
 
         world = getattr(self, "world", None) or Entity.world
         bed = getattr(self, "bed_location", None)
+        slept_bed = tuple(int(v) for v in bed) if bed is not None else None
         if world is not None and bed is not None:
             bx, by, bz = (int(v) for v in bed)
             release_bed = getattr(world, "_network_bed_claim_callback", None)
@@ -1921,6 +1972,8 @@ class Player(Entity):
             self.sleep_timer = 0
         else:
             self.sleep_timer = 100
+        if set_spawn and slept_bed is not None:
+            self.spawn_coordinate = slept_bed
         self._sleep_tick_accum = 0.0
         self._clear_sleep_animation_state()
         if world is not None:
@@ -1956,7 +2009,7 @@ class Player(Entity):
             return
         is_daytime = getattr(world, "is_daytime", None)
         if callable(is_daytime) and is_daytime():
-            self.wake_up_player(reset_timer=False, update_world_flag=True)
+            self.wake_up_player(reset_timer=False, update_world_flag=True, set_spawn=True)
             return
         if int(self.sleep_timer) >= 100:
             try_skip = getattr(world, "_try_skip_night", None)

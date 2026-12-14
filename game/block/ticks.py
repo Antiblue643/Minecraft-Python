@@ -24,6 +24,7 @@ TICKABLE = frozenset({
     "red_mushroom",
     "snow",
     "ice",
+    "locked_chest",
 })
 
 SAMPLES_PER_TICK = 5000
@@ -389,6 +390,11 @@ def tick_snowfall(world, player_x, player_z, rng=None):
     return changed
 
 
+def tick_locked_chest(world, x, y, z, rng):
+    if world.get_block_type(x, y, z) == "locked_chest":
+        world.set_block(x, y, z, None)
+
+
 def _checked(handler=None):
     def tick(world, x, y, z, rng):
         from game.block.support_rules import check_support
@@ -414,6 +420,7 @@ HANDLERS = {
     "red_mushroom": _checked(),
     "snow": tick_snow,
     "ice": tick_ice,
+    "locked_chest": tick_locked_chest,
 }
 
 

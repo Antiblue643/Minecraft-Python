@@ -170,6 +170,11 @@
         ],
         "secondary_bound": 10,
         "secondary_roll": 0
+      },
+      {
+        "roll": 10,
+        "item": "dye:3",
+        "count": 1
       }
     ]
   }

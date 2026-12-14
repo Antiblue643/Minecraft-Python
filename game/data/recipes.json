@@ -570,6 +570,18 @@
       ],
       "amount": 1
     },
+    "cookie": {
+      "station": "crafting",
+      "shapeless": false,
+      "key": {
+        "x": "wheat",
+        "y": "dye:3"
+      },
+      "shape": [
+        "xyx"
+      ],
+      "amount": 8
+    },
     "leather_helmet": {
       "station": "crafting",
       "shapeless": false,

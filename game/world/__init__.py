@@ -2426,11 +2426,13 @@ class World:
     def spawn_particle(self, name, x, y, z, mx=0.0, my=0.0, mz=0.0):
         effects = getattr(self, "effects", None)
         if effects is None:
+            self._emit_multiplayer_particle_event(name, x, y, z, mx, my, mz)
             return False
         viewer = getattr(self, "_particle_viewer_pos", None)
         if viewer is not None:
             dx, dy, dz = float(viewer[0]) - x, float(viewer[1]) - y, float(viewer[2]) - z
             if dx * dx + dy * dy + dz * dz > 256.0:
+                self._emit_multiplayer_particle_event(name, x, y, z, mx, my, mz)
                 return False
         before = effects.count()
         effects.spawn_particle(name, x, y, z, mx, my, mz, world=self)
@@ -2843,6 +2845,10 @@ class World:
                         mob.set_fleece_color(int(record.get("fleece_color", 0)))
                     if save_id == legacy_entity_id("pig"):
                         mob.saddled = bool(record.get("saddled", False))
+                    if save_id == legacy_entity_id("wolf"):
+                        mob.set_owner(str(record.get("wolf_owner", "") or ""))
+                        mob.set_angry(bool(record.get("wolf_angry", False)))
+                        mob.set_sitting(bool(record.get("wolf_sitting", False)))
                     if save_id == legacy_entity_id("zombie_pigman"):
                         mob.restore_anger(int(record.get("anger", 0)))
                     if save_id == legacy_entity_id("creeper"):

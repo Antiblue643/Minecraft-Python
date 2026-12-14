@@ -15,17 +15,18 @@ from OpenGL.GL import *
 from engine.textures import Texture
 from game.entities import player_model
 from game.multiplayer.netutils import format_host_port
-from game.rendering.block_text import AnimatedBlockText, MINECRAFT_LOGO_LAYERS
+from game.rendering.block_text import AnimatedBlockText
 from game.localization import translate
 from .crafting import CraftingGrid, CraftingManager, CraftResult
 from .splash_text import select_splash_text
 
 _GUI_TEXTURE_PATH = "game/textures/gui/gui.png"
 _LOGO_TEXTURE_PATH = "game/textures/gui/logo.png"
+_MC_LOGO_TEXTURE_PATH = "game/textures/title/mclogo.png"
 
 _BG_TOP = 0xC0101010
 _BG_BOTTOM = 0xD0303030
-VERSION_TEXT = "Beta 1.3_01"
+VERSION_TEXT = "Beta 1.4_01"
 _LOG = logging.getLogger(__name__)
 
 def _rgb(color):
@@ -2738,13 +2739,8 @@ class GuiMainMenu(GuiScreen):
         super().__init__()
         self.splash = select_splash_text()
         self._normal_splash = self.splash
-        self.logo = None
-        self._set_logo(animate=False)
+        self._logo_texture = None
         self.update_counter = 0
-
-    def _set_logo(self, *, animate=True):
-        self.logo = AnimatedBlockText(material="stone", layers=MINECRAFT_LOGO_LAYERS)
-        self.logo.set_layers(MINECRAFT_LOGO_LAYERS, animate=animate)
 
     def key_typed(self, char, key):
         return
@@ -2754,7 +2750,6 @@ class GuiMainMenu(GuiScreen):
         settings = getattr(getattr(self, "mc", None), "settings", None)
         self._normal_splash = select_splash_text(username=getattr(settings, "username", ""))
         self.splash = self._normal_splash
-        self._set_logo(animate=True)
         self.controls.append(GuiButton(1, w // 2 - 100, h // 4 + 48, translate("menu.singleplayer")))
         multi = GuiButton(2, w // 2 - 100, h // 4 + 72, translate("menu.multiplayer"))
         mods = GuiButton(4, w // 2 - 100, h // 4 + 96, translate("menu.mods"))
@@ -2770,7 +2765,14 @@ class GuiMainMenu(GuiScreen):
 
     def update_screen(self):
         self.update_counter += 1
-        self.logo.update()
+
+    def _draw_logo(self):
+        if self._logo_texture is None:
+            self._logo_texture = Texture(_MC_LOGO_TEXTURE_PATH)
+        x = self.width // 2 - 274 // 2
+        glColor4f(1.0, 1.0, 1.0, 1.0)
+        draw_tex_rect(self._logo_texture, x, 30, 0, 0, 155, 44)
+        draw_tex_rect(self._logo_texture, x + 155, 30, 0, 45, 155, 44)
 
     def action_performed(self, button):
         if button.id == 0:
@@ -2787,7 +2789,7 @@ class GuiMainMenu(GuiScreen):
     def draw_screen(self, mx, my):
         d = self.mc.display
         self.draw_default_background()
-        self.logo.draw(d, logo_viewport_fraction=120.0, gui_width=self.width)
+        self._draw_logo()
 
         glColor4f(1.0, 1.0, 1.0, 1.0)
         glPushMatrix()

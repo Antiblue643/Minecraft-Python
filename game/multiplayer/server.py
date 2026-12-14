@@ -995,7 +995,7 @@ class MultiplayerServer:
                 return
             if msg_type == "entity_interact":
                 action = str(msg.get("action") or "")
-                if action not in {"furnace_fuel", "milk_cow", "dye_sheep"}:
+                if action not in {"furnace_fuel", "milk_cow", "dye_sheep", "wolf_tame", "wolf_feed", "wolf_sit"}:
                     return
                 limit = 20
                 packet_type = "entity_interact_request"

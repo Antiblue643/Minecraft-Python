@@ -1044,6 +1044,8 @@ class Entity:
 
         if self.on_ladder:
             self.vel[1] = max(self.LADDER_FALL_SPEED, self.vel[1])
+            if getattr(self, "is_sneaking", False) and self.vel[1] < 0.0:
+                self.vel[1] = 0.0
             if self.horizontal_collision:
                 self.vel[1] = self.LADDER_CLIMB_SPEED
 

@@ -435,6 +435,7 @@ def spawn_natural_mobs(world, rng):
         from game.entities.sheep import Sheep
         from game.entities.cow import Cow
         from game.entities.chicken import Chicken
+        from game.entities.wolf import Wolf
         from game.entities.skeleton import Skeleton
         from game.entities.spider import Spider
         from game.entities.zombie import Zombie
@@ -450,7 +451,7 @@ def spawn_natural_mobs(world, rng):
                 chunk_chance=10, group_hops=2, scale_spawn_cap=True,
             ),
             NaturalMobSpawner(
-                15, (Sheep, Pig, Cow, Chicken), count_type=Animal,
+                15, (Sheep, Pig, Cow, Chicken, Wolf), count_type=Animal,
                 chunk_radius=8, passes_per_tick=1, chunk_chance=10,
                 group_hops=2, scale_spawn_cap=True,
             ),

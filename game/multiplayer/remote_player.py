@@ -280,7 +280,8 @@ class RemotePlayer(Entity):
     def is_player_fully_asleep(self) -> bool:
         return self.is_player_sleeping() and int(self.sleep_timer) >= 100
 
-    def wake_up_player(self, reset_timer: bool = True, update_world_flag: bool = True) -> None:
+    def wake_up_player(self, reset_timer: bool = True, update_world_flag: bool = True,
+                       set_spawn: bool = False) -> None:
         world = getattr(self, "world", None) or Entity.world
         bed = self.bed_location
         if world is not None and bed is not None:

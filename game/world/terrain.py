@@ -49,6 +49,7 @@ def _load_dungeon_loot_table():
                 {"roll": 6, "item": "bucket", "count": 1},
                 {"roll": 7, "item": "redstone", "count_min": 1, "count_max": 4},
                 {"roll": 8, "item": "golden_apple", "count": 1, "secondary_bound": 100, "secondary_roll": 0},
+                {"roll": 10, "item": "dye:3", "count": 1},
             ],
         }
     return _DUNGEON_LOOT_TABLE
@@ -1394,8 +1395,10 @@ class AlphaTerrainGenerator:
                     if loot_item is None:
                         continue
                     item_id, count = loot_item
+                    item_id, _, damage_text = str(item_id).partition(":")
+                    damage = int(damage_text) if damage_text.isdigit() else 0
                     slot = rng.next_int(27)
-                    contents[slot] = {"id": item_id, "count": count, "damage": 0}
+                    contents[slot] = {"id": item_id, "count": count, "damage": damage}
                 set_loot = getattr(world, "set_generated_chest_loot", None)
                 if set_loot is not None:
                     set_loot(bx, y, bz, contents)
@@ -1666,8 +1669,44 @@ class AlphaTerrainGenerator:
                 z = start_z + rng.next_int(16) + 8
                 self._populate_liquid(world, "lava", x, y, z)
             self._populate_snow_layers(world, start_x, start_z)
+            self._populate_april_fools_chest(world, rng, start_x, start_z)
         finally:
             world._placing_generated_features = was_generating
+
+    @staticmethod
+    def _is_april_first() -> bool:
+        import datetime
+        today = datetime.date.today()
+        return today.month == 4 and today.day == 1
+
+    def _populate_april_fools_chest(self, world, rng: JavaRandom, start_x: int, start_z: int) -> None:
+        if not self._is_april_first():
+            return
+        from game.block.fire_rules import is_normal_cube
+        x = start_x + rng.next_int(16) + 8
+        y = rng.next_int(128)
+        z = start_z + rng.next_int(16) + 8
+        if self._population_get(world, x, y, z) is not None:
+            return
+        definitions = self._population_material_definitions()
+
+        def opaque(px, py, pz):
+            return is_normal_cube(definitions.get(self._population_get(world, px, py, pz)))
+
+        if not opaque(x, y - 1, z):
+            return
+        facing = 3
+        north, south = opaque(x, y, z - 1), opaque(x, y, z + 1)
+        west, east = opaque(x - 1, y, z), opaque(x + 1, y, z)
+        if north and not south:
+            facing = 3
+        if south and not north:
+            facing = 2
+        if west and not east:
+            facing = 5
+        if east and not west:
+            facing = 4
+        self._population_set(world, x, y, z, "locked_chest", meta=facing)
 
     @staticmethod
     def _population_material_definitions():

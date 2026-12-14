@@ -21,7 +21,7 @@ MAX_TILE_ENTITY_COUNT = 256
 _TILE_ENTITY_TYPES = frozenset({"chest", "furnace", "dispenser", "sign", "mob_spawner", "note_block"})
 _MOB_ENTITY_KINDS = frozenset({
     "pig", "cow", "sheep", "chicken", "zombie", "skeleton",
-    "creeper", "spider", "slime", "giant", "mob", "monster", "zombie_pigman", "ghast", "squid"
+    "creeper", "spider", "slime", "giant", "mob", "monster", "zombie_pigman", "ghast", "squid", "wolf"
 })
 _ENTITY_KINDS = frozenset({
     "item", "tnt", "arrow", "snowball", "egg", "painting", "boat", "minecart",
@@ -67,7 +67,7 @@ _EVENT_SOUND_NAME = re.compile(r"^[a-z0-9_./-]{1,64}$")
 _EVENT_PARTICLES = frozenset({
     "smoke", "largesmoke", "explode", "flame", "bubble", "splash",
     "rain", "lava", "reddust", "snow", "snowballpoof", "slime",
-    "block_hit", "block_destroy", "note",
+    "block_hit", "block_destroy", "note", "heart",
 })
 
 def normalize_world_event(data: Any, *, allow_authoritative: bool = True) -> Optional[dict]:
@@ -318,7 +318,7 @@ def inventory_transaction_request(
 def entity_interact_request(entity_id: int, action: str) -> dict:
     entity_id = int(entity_id)
     action = str(action or "")
-    if not 1 <= entity_id <= 2**31 - 1 or action not in {"furnace_fuel", "milk_cow", "dye_sheep"}:
+    if not 1 <= entity_id <= 2**31 - 1 or action not in {"furnace_fuel", "milk_cow", "dye_sheep", "wolf_tame", "wolf_feed", "wolf_sit"}:
         raise ValueError("invalid entity interaction")
     return {"t": "entity_interact", "entity_id": entity_id, "action": action}
 
@@ -868,6 +868,22 @@ def normalize_entity_state(data: Any) -> Optional[dict]:
         result["sheared"] = bool(data.get("sheared", False))
         if kind == "sheep":
             result["fleece_color"] = integer("fleece_color", 0, 0, 15)
+        if kind == "wolf":
+            owner = data.get("wolf_owner", "")
+            result["wolf_owner"] = str(owner)[:16] if isinstance(owner, str) else ""
+            result["wolf_angry"] = bool(data.get("wolf_angry", False))
+            result["wolf_sitting"] = bool(data.get("wolf_sitting", False))
+            result["wolf_looks_with_interest"] = bool(data.get("wolf_looks_with_interest", False))
+            result["wolf_interest_angle"] = number("wolf_interest_angle", 0.0, 0.0, 1.0)
+            result["wolf_prev_interest_angle"] = number(
+                "wolf_prev_interest_angle", result["wolf_interest_angle"], 0.0, 1.0,
+            )
+            result["wolf_is_wet"] = bool(data.get("wolf_is_wet", False))
+            result["wolf_is_shaking"] = bool(data.get("wolf_is_shaking", False))
+            result["wolf_shake_progress"] = number("wolf_shake_progress", 0.0, 0.0, 2.1)
+            result["wolf_prev_shake_progress"] = number(
+                "wolf_prev_shake_progress", result["wolf_shake_progress"], 0.0, 2.1,
+            )
         result["creeper_state"] = integer("creeper_state", -1, -1, 2)
         result["time_since_ignited"] = integer("time_since_ignited", 0, 0, 100)
         result["wing_rotation"] = number("wing_rotation", 0.0, -10000.0, 10000.0)

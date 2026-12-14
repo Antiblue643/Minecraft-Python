@@ -16,6 +16,7 @@ from game.entities.skeleton import Skeleton
 from game.entities.spider import Spider
 from game.entities.zombie import Zombie
 from game.entities.pigzombie import ZombiePigman
+from game.entities.wolf import Wolf
 
 DEBUG_ENTITY_TYPES = {
     0: Cow,
@@ -32,6 +33,7 @@ DEBUG_ENTITY_TYPES = {
     11: Chicken,
     12: ZombiePigman,
     13: Ghast,
+    14: Wolf,
 }
 
 

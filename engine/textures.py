@@ -8,6 +8,37 @@ from engine.anaglyph import anaglyph_surface
 from game.app.texturepacks import resolve_texture_path
 
 
+_MISSING_TEXTURE_LABEL = "missingtex"
+_MISSING_TEXTURE_GLYPHS = {
+    "m": ("#...#", "##.##", "#.#.#", "#...#", "#...#"),
+    "i": ("###", ".#.", ".#.", ".#.", "###"),
+    "s": (".##", "#..", ".#.", "..#", "##."),
+    "n": ("##.", "#.#", "#.#", "#.#", "#.#"),
+    "g": (".##", "#..", "#.#", "#.#", ".##"),
+    "t": ("###", ".#.", ".#.", ".#.", ".#."),
+    "e": ("###", "#..", "##.", "#..", "###"),
+    "x": ("#.#", "#.#", ".#.", "#.#", "#.#"),
+}
+
+
+def make_missing_texture_surface(size=64):
+    surface = pg.Surface((size, size))
+    surface.fill((255, 255, 255))
+    label_width = sum(len(_MISSING_TEXTURE_GLYPHS[c][0]) for c in _MISSING_TEXTURE_LABEL)
+    label_width += len(_MISSING_TEXTURE_LABEL) - 1
+    x = max(0, (size - label_width) // 2)
+    y = 1
+    for char in _MISSING_TEXTURE_LABEL:
+        rows = _MISSING_TEXTURE_GLYPHS[char]
+        for row_index, row in enumerate(rows):
+            for col_index, cell in enumerate(row):
+                px, py = x + col_index, y + row_index
+                if cell == "#" and px < size and py < size:
+                    surface.set_at((px, py), (0, 0, 0))
+        x += len(rows[0]) + 1
+    return surface
+
+
 class Texture:
     _cache = {}  
     _instances = weakref.WeakSet()
@@ -167,9 +198,7 @@ class Texture:
         glBindTexture(GL_TEXTURE_2D, 0)
     
     def _create_default_texture(self):
-        default_surface = pg.Surface((64, 64))
-        default_surface.fill((255, 255, 255))
-        self._load_from_surface(default_surface)
+        self._load_from_surface(make_missing_texture_surface())
     
     def bind(self, *, alpha_test: bool = True, alpha_ref: float = 0.5):
         if self.texture_id:

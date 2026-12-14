@@ -1,4 +1,5 @@
 from collections import deque
+from functools import lru_cache
 from array import array
 import numpy as np
 from ctypes import c_void_p
@@ -39,6 +40,82 @@ _SEL_U, _SEL_V = 0, 22
 _SEL_W, _SEL_H = 24, 24
 
 _GUI_SCALE = 3
+
+_COS45 = math.sqrt(0.5)
+_SQRT3_2 = math.sqrt(3.0) / 2.0
+
+
+@lru_cache(maxsize=256)
+def _box_surfaces(x0=0.0, y0=0.0, z0=0.0, x1=1.0, y1=1.0, z1=1.0):
+    return (
+        (2, "-y", ((x0, y0, z1), (x0, y0, z0), (x1, y0, z0), (x1, y0, z1)), 0.50),
+        (3, "+y", ((x1, y1, z1), (x1, y1, z0), (x0, y1, z0), (x0, y1, z1)), 1.0),
+        (5, "-z", ((x1, y1, z0), (x0, y1, z0), (x0, y0, z0), (x1, y0, z0)), 0.60),
+        (4, "+z", ((x0, y1, z1), (x0, y0, z1), (x1, y0, z1), (x1, y1, z1)), 0.60),
+        (1, "-x", ((x0, y1, z1), (x0, y1, z0), (x0, y0, z0), (x0, y0, z1)), 0.80),
+        (0, "+x", ((x1, y0, z1), (x1, y0, z0), (x1, y1, z0), (x1, y1, z1)), 0.80),
+    )
+
+
+@lru_cache(maxsize=512)
+def _project_icon_unit(point):
+    bx, by, bz = (float(point[0]) - 0.5,
+                  float(point[1]) - 0.5,
+                  float(point[2]) - 0.5)
+    rx = _COS45 * bx + _COS45 * bz
+    rz = -_COS45 * bx + _COS45 * bz
+    ry = -_SQRT3_2 * by + 0.5 * rz
+    depth = 0.5 * by + _SQRT3_2 * rz
+    return -2.0 + 10.0 * (1.0 + rx), 3.0 + 10.0 * (0.5 + ry), depth
+
+
+_CUBE_ICON_SURFACES = _box_surfaces()
+_CACTUS_ICON_SURFACES = _box_surfaces(1.0 / 16.0, 0.0, 1.0 / 16.0,
+                                     15.0 / 16.0, 1.0, 15.0 / 16.0)
+_FARMLAND_ICON_SURFACES = _box_surfaces(y1=15.0 / 16.0)
+_SNOW_LAYER_ICON_SURFACES = _box_surfaces(y1=2.0 / 16.0)
+_SLAB_ICON_SURFACES = (
+    (4, "+z", ((0, 0, 1), (1, 0, 1), (1, 0.5, 1), (0, 0.5, 1)), 0.62),
+    (1, "-x", ((0, 0, 0), (0, 0, 1), (0, 0.5, 1), (0, 0.5, 0)), 0.78),
+    (3, "+y", ((0, 0.5, 0), (1, 0.5, 0), (1, 0.5, 1), (0, 0.5, 1)), 1.0),
+)
+_STAIR_ICON_SURFACES = (
+    (1, "-x", ((0, 0, 0), (0, 0, 1), (0, 0.5, 1), (0, 0.5, 0)), 0.78),
+    (1, "-x", ((0, 0.5, 0), (0, 0.5, 0.5), (0, 1, 0.5), (0, 1, 0)), 0.78),
+    (4, "+z", ((0, 0, 1), (1, 0, 1), (1, 0.5, 1), (0, 0.5, 1)), 0.62),
+    (4, "+z", ((0, 0.5, 0.5), (1, 0.5, 0.5), (1, 1, 0.5), (0, 1, 0.5)), 0.72),
+    (3, "+y", ((0, 1, 0), (1, 1, 0), (1, 1, 0.5), (0, 1, 0.5)), 1.0),
+    (3, "+y", ((0, 0.5, 0.5), (1, 0.5, 0.5), (1, 0.5, 1), (0, 0.5, 1)), 0.92),
+)
+
+
+@lru_cache(maxsize=256)
+def _depth_sorted(surfaces):
+    def mean_depth(surface):
+        return sum(
+            Gui._project_icon_point_3d(point, 0, 0, 16)[2] for point in surface[2]
+        ) / len(surface[2])
+
+    return tuple(sorted(surfaces, key=mean_depth))
+
+
+@lru_cache(maxsize=8192)
+def _icon_face_uv_cached(atlas_index, point, face):
+    x, y, z = point
+    u0, v0, u1, v1 = Gui._atlas_uv(atlas_index)
+    if face == "+x":
+        uf, vf = 1.0 - z, y
+    elif face == "-x":
+        uf, vf = z, y
+    elif face == "+z":
+        uf, vf = x, y
+    elif face == "-z":
+        uf, vf = 1.0 - x, y
+    else:
+        uf, vf = x, 1.0 - z
+    uf = 0.0 if uf < 0.0 else (1.0 if uf > 1.0 else uf)
+    vf = 0.0 if vf < 0.0 else (1.0 if vf > 1.0 else vf)
+    return u0 + (u1 - u0) * uf, v0 + (v1 - v0) * vf
 
 
 class Gui:
@@ -152,41 +229,17 @@ class Gui:
 
     @staticmethod
     def _icon_face_uv(atlas_index, point, face):
-        x, y, z = point
-        u0, v0, u1, v1 = Gui._atlas_uv(atlas_index)
-        if face == "+x":
-            uf, vf = 1.0 - z, y
-        elif face == "-x":
-            uf, vf = z, y
-        elif face == "+z":
-            uf, vf = x, y
-        elif face == "-z":
-            uf, vf = 1.0 - x, y
-        elif face == "+y":
-            uf, vf = x, 1.0 - z
-        else:
-            uf, vf = x, 1.0 - z
-        uf = 0.0 if uf < 0.0 else (1.0 if uf > 1.0 else uf)
-        vf = 0.0 if vf < 0.0 else (1.0 if vf > 1.0 else vf)
-        return u0 + (u1 - u0) * uf, v0 + (v1 - v0) * vf
+        try:
+            return _icon_face_uv_cached(atlas_index, tuple(point), face)
+        except TypeError:
+            return _icon_face_uv_cached.__wrapped__(atlas_index, tuple(point), face)
 
     @staticmethod
     def _project_icon_point_3d(point, x, y, size):
-        bx, by, bz = (float(point[0]) - 0.5,
-                      float(point[1]) - 0.5,
-                      float(point[2]) - 0.5)
-        cos45 = math.sqrt(0.5)
-        sin45 = cos45
-        rx = cos45 * bx + sin45 * bz
-        rz = -sin45 * bx + cos45 * bz
-        ry = (-math.sqrt(3.0) / 2.0) * by + 0.5 * rz
-        depth = 0.5 * by + (math.sqrt(3.0) / 2.0) * rz
+        point_key = tuple(point)
+        projected_x, projected_y, depth = _project_icon_unit(point_key)
         scale = float(size) / 16.0
-        return (
-            x + scale * (-2.0 + 10.0 * (1.0 + rx)),
-            y + scale * (3.0 + 10.0 * (0.5 + ry)),
-            depth,
-        )
+        return x + scale * projected_x, y + scale * projected_y, depth
 
     @staticmethod
     def _project_icon_point(point, x, y, size):
@@ -195,31 +248,35 @@ class Gui:
 
     def _draw_block_shape_icon(self, item, x, y, size, surfaces):
         definition = Item.block_defs.get(item.id, {})
-        def atlas_for(slot):
-            return Item.block_face_texture(
-                item.id, slot, getattr(item, "damage", 0),
-            )
-
+        damage = getattr(item, "damage", 0)
         tint_item_id = getattr(item, "tint_item_id", item.id)
+        is_cactus = definition.get("model") == "cactus"
+        cactus_low, cactus_high = 1.0 / 16.0, 15.0 / 16.0
+        cactus_span = cactus_high - cactus_low
+        face_cache = {}
+        point_cache = {}
+        scale = float(size) / 16.0
 
         Item.block_texture.bind()
         glEnable(GL_TEXTURE_2D)
         glBegin(GL_QUADS)
         try:
-            is_cactus = definition.get("model") == "cactus"
-            cactus_low, cactus_high = 1.0 / 16.0, 15.0 / 16.0
-            cactus_span = cactus_high - cactus_low
             for slot, normal, points, shade in surfaces:
-                atlas_idx = atlas_for(slot)
-                face_tint = Item.block_item_tint(
-                    tint_item_id, getattr(item, "damage", 0), slot=slot,
-                )
-                tint_rgb = tuple(channel / 255.0 for channel in face_tint)
+                face_data = face_cache.get(slot)
+                if face_data is None:
+                    atlas_idx = Item.block_face_texture(item.id, slot, damage)
+                    tint = Item.block_item_tint(tint_item_id, damage, slot=slot)
+                    face_data = (atlas_idx, tuple(channel / 255.0 for channel in tint))
+                    face_cache[slot] = face_data
+                atlas_idx, tint_rgb = face_data
                 glColor4f(
                     shade * tint_rgb[0], shade * tint_rgb[1],
                     shade * tint_rgb[2], 1.0,
                 )
                 for point in points:
+                    if point not in point_cache:
+                        local_x, local_y, _depth = _project_icon_unit(tuple(point))
+                        point_cache[point] = (x + scale * local_x, y + scale * local_y)
                     uv_point = point
                     if is_cactus:
                         uv_point = (
@@ -228,84 +285,49 @@ class Gui:
                             (point[2] - cactus_low) / cactus_span,
                         )
                     glTexCoord2f(*self._icon_face_uv(atlas_idx, uv_point, normal))
-                    glVertex2f(*self._project_icon_point(point, x, y, size))
+                    glVertex2f(*point_cache[point])
         finally:
             glEnd()
             Item.block_texture.unbind()
 
     def _draw_depth_sorted_block_surfaces(self, item, x, y, size, surfaces):
-        def mean_depth(surface):
-            return sum(
-                self._project_icon_point_3d(point, x, y, size)[2]
-                for point in surface[2]
-            ) / len(surface[2])
-
-        ordered_surfaces = sorted(surfaces, key=mean_depth)
+        try:
+            cache_key = surfaces if isinstance(surfaces, tuple) else tuple(
+                (slot, normal, tuple(points), shade)
+                for slot, normal, points, shade in surfaces
+            )
+            ordered_surfaces = _depth_sorted(cache_key)
+        except TypeError:
+            ordered_surfaces = sorted(
+                surfaces,
+                key=lambda surface: sum(
+                    self._project_icon_point_3d(point, x, y, size)[2]
+                    for point in surface[2]
+                ) / len(surface[2]),
+            )
         self._draw_block_shape_icon(item, x, y, size, ordered_surfaces)
 
     def _draw_isometric_block_icon(self, item, x, y, size):
-        surfaces = [
-            (2, "-y", ((0, 0, 1), (0, 0, 0), (1, 0, 0), (1, 0, 1)), 0.50),
-            (3, "+y", ((1, 1, 1), (1, 1, 0), (0, 1, 0), (0, 1, 1)), 1.0),
-            (5, "-z", ((0, 1, 0), (1, 1, 0), (1, 0, 0), (0, 0, 0)), 0.60),
-            (4, "+z", ((0, 1, 1), (0, 0, 1), (1, 0, 1), (1, 1, 1)), 0.60),
-            (1, "-x", ((0, 1, 1), (0, 1, 0), (0, 0, 0), (0, 0, 1)), 0.80),
-            (0, "+x", ((1, 0, 1), (1, 0, 0), (1, 1, 0), (1, 1, 1)), 0.80),
-        ]
-
-        self._draw_depth_sorted_block_surfaces(item, x, y, size, surfaces)
+        self._draw_depth_sorted_block_surfaces(item, x, y, size, _CUBE_ICON_SURFACES)
 
     def _draw_cactus_icon(self, item, x, y, size):
-        low, high = 1.0 / 16.0, 15.0 / 16.0
-        surfaces = [
-            (2, "-y", ((low, 0, high), (low, 0, low), (high, 0, low), (high, 0, high)), 0.50),
-            (3, "+y", ((high, 1, high), (high, 1, low), (low, 1, low), (low, 1, high)), 1.0),
-            (5, "-z", ((low, 1, low), (high, 1, low), (high, 0, low), (low, 0, low)), 0.60),
-            (4, "+z", ((low, 1, high), (low, 0, high), (high, 0, high), (high, 1, high)), 0.60),
-            (1, "-x", ((low, 1, high), (low, 1, low), (low, 0, low), (low, 0, high)), 0.80),
-            (0, "+x", ((high, 0, high), (high, 0, low), (high, 1, low), (high, 1, high)), 0.80),
-        ]
-        self._draw_depth_sorted_block_surfaces(item, x, y, size, surfaces)
+        self._draw_depth_sorted_block_surfaces(item, x, y, size, _CACTUS_ICON_SURFACES)
 
     def _draw_farmland_icon(self, item, x, y, size):
-        top = 15.0 / 16.0
-        surfaces = [
-            (2, "-y", ((0, 0, 1), (0, 0, 0), (1, 0, 0), (1, 0, 1)), 0.50),
-            (3, "+y", ((1, top, 1), (1, top, 0), (0, top, 0), (0, top, 1)), 1.0),
-            (5, "-z", ((0, top, 0), (1, top, 0), (1, 0, 0), (0, 0, 0)), 0.60),
-            (4, "+z", ((0, top, 1), (0, 0, 1), (1, 0, 1), (1, top, 1)), 0.60),
-            (1, "-x", ((0, top, 1), (0, top, 0), (0, 0, 0), (0, 0, 1)), 0.80),
-            (0, "+x", ((1, 0, 1), (1, 0, 0), (1, top, 0), (1, top, 1)), 0.80),
-        ]
-        self._draw_depth_sorted_block_surfaces(item, x, y, size, surfaces)
+        self._draw_depth_sorted_block_surfaces(
+            item, x, y, size, _FARMLAND_ICON_SURFACES,
+        )
 
     def _draw_slab_icon(self, item, x, y, size):
-        self._draw_depth_sorted_block_surfaces(item, x, y, size, [
-            (4, "+z", ((0, 0, 1), (1, 0, 1), (1, 0.5, 1), (0, 0.5, 1)), 0.62),
-            (1, "-x", ((0, 0, 0), (0, 0, 1), (0, 0.5, 1), (0, 0.5, 0)), 0.78),
-            (3, "+y", ((0, 0.5, 0), (1, 0.5, 0), (1, 0.5, 1), (0, 0.5, 1)), 1.0),
-        ])
+        self._draw_depth_sorted_block_surfaces(item, x, y, size, _SLAB_ICON_SURFACES)
 
     def _draw_snow_layer_icon(self, item, x, y, size):
-        top = 2.0 / 16.0
-        self._draw_depth_sorted_block_surfaces(item, x, y, size, [
-            (2, "-y", ((0, 0, 1), (0, 0, 0), (1, 0, 0), (1, 0, 1)), 0.50),
-            (3, "+y", ((1, top, 1), (1, top, 0), (0, top, 0), (0, top, 1)), 1.0),
-            (5, "-z", ((0, top, 0), (1, top, 0), (1, 0, 0), (0, 0, 0)), 0.60),
-            (4, "+z", ((0, top, 1), (0, 0, 1), (1, 0, 1), (1, top, 1)), 0.60),
-            (1, "-x", ((0, top, 1), (0, top, 0), (0, 0, 0), (0, 0, 1)), 0.80),
-            (0, "+x", ((1, 0, 1), (1, 0, 0), (1, top, 0), (1, top, 1)), 0.80),
-        ])
+        self._draw_depth_sorted_block_surfaces(
+            item, x, y, size, _SNOW_LAYER_ICON_SURFACES,
+        )
 
     def _draw_stairs_icon(self, item, x, y, size):
-        self._draw_depth_sorted_block_surfaces(item, x, y, size, [
-            (1, "-x", ((0, 0, 0), (0, 0, 1), (0, 0.5, 1), (0, 0.5, 0)), 0.78),
-            (1, "-x", ((0, 0.5, 0), (0, 0.5, 0.5), (0, 1, 0.5), (0, 1, 0)), 0.78),
-            (4, "+z", ((0, 0, 1), (1, 0, 1), (1, 0.5, 1), (0, 0.5, 1)), 0.62),
-            (4, "+z", ((0, 0.5, 0.5), (1, 0.5, 0.5), (1, 1, 0.5), (0, 1, 0.5)), 0.72),
-            (3, "+y", ((0, 1, 0), (1, 1, 0), (1, 1, 0.5), (0, 1, 0.5)), 1.0),
-            (3, "+y", ((0, 0.5, 0.5), (1, 0.5, 0.5), (1, 0.5, 1), (0, 0.5, 1)), 0.92),
-        ])
+        self._draw_depth_sorted_block_surfaces(item, x, y, size, _STAIR_ICON_SURFACES)
 
     def begin_flat_icon_batch(self):
         depth = int(getattr(self, "_flat_icon_batch_depth", 0))
@@ -432,15 +454,8 @@ class Gui:
                     [0.5 - 1.0/16.0, 0.5 - 3.0/16.0, -2.0/16.0, 0.5 + 1.0/16.0, 0.5 - 1.0/16.0, 1.0 + 2.0/16.0],
                 ]
                 surfaces = []
-                for x0, y0, z0, x1, y1, z1 in boxes:
-                    surfaces.extend([
-                        (2, "-y", ((x0,y0,z1),(x0,y0,z0),(x1,y0,z0),(x1,y0,z1)), 0.50),
-                        (3, "+y", ((x1,y1,z1),(x1,y1,z0),(x0,y1,z0),(x0,y1,z1)), 1.0),
-                        (5, "-z", ((x1,y1,z0),(x0,y1,z0),(x0,y0,z0),(x1,y0,z0)), 0.60),
-                        (4, "+z", ((x0,y1,z1),(x0,y0,z1),(x1,y0,z1),(x1,y1,z1)), 0.60),
-                        (1, "-x", ((x0,y1,z1),(x0,y1,z0),(x0,y0,z0),(x0,y0,z1)), 0.80),
-                        (0, "+x", ((x1,y0,z1),(x1,y0,z0),(x1,y1,z0),(x1,y1,z1)), 0.80),
-                    ])
+                for box in boxes:
+                    surfaces.extend(_box_surfaces(*box))
                 self._draw_depth_sorted_block_surfaces(item, x, y, size, surfaces)
                 return
             if model == "cactus":
@@ -462,26 +477,16 @@ class Gui:
                 x0, x1 = 5.0 / 16.0, 11.0 / 16.0
                 y0, y1 = 6.0 / 16.0, 10.0 / 16.0
                 z0, z1 = 6.0 / 16.0, 10.0 / 16.0
-                self._draw_depth_sorted_block_surfaces(item, x, y, size, [
-                    (2, "-y", ((x0,y0,z1),(x0,y0,z0),(x1,y0,z0),(x1,y0,z1)), 0.50),
-                    (3, "+y", ((x1,y1,z1),(x1,y1,z0),(x0,y1,z0),(x0,y1,z1)), 1.0),
-                    (5, "-z", ((x1,y1,z0),(x0,y1,z0),(x0,y0,z0),(x1,y0,z0)), 0.60),
-                    (4, "+z", ((x0,y1,z1),(x0,y0,z1),(x1,y0,z1),(x1,y1,z1)), 0.60),
-                    (1, "-x", ((x0,y1,z1),(x0,y1,z0),(x0,y0,z0),(x0,y0,z1)), 0.80),
-                    (0, "+x", ((x1,y0,z1),(x1,y0,z0),(x1,y1,z0),(x1,y1,z1)), 0.80),
-                ])
+                self._draw_depth_sorted_block_surfaces(
+                    item, x, y, size, _box_surfaces(x0, y0, z0, x1, y1, z1),
+                )
                 return
 
             if model == "pressure_plate":
                 low, high = 6.0 / 16.0, 10.0 / 16.0
-                self._draw_depth_sorted_block_surfaces(item, x, y, size, [
-                    (2, "-y", ((0, low, 1), (0, low, 0), (1, low, 0), (1, low, 1)), 0.50),
-                    (3, "+y", ((1, high, 1), (1, high, 0), (0, high, 0), (0, high, 1)), 1.0),
-                    (5, "-z", ((0, high, 0), (1, high, 0), (1, low, 0), (0, low, 0)), 0.60),
-                    (4, "+z", ((0, high, 1), (0, low, 1), (1, low, 1), (1, high, 1)), 0.60),
-                    (1, "-x", ((0, high, 1), (0, high, 0), (0, low, 0), (0, low, 1)), 0.80),
-                    (0, "+x", ((1, low, 1), (1, low, 0), (1, high, 0), (1, high, 1)), 0.80),
-                ])
+                self._draw_depth_sorted_block_surfaces(
+                    item, x, y, size, _box_surfaces(y0=low, y1=high),
+                )
                 return
 
             faces = Item.block_faces(item.id, getattr(item, "damage", 0))

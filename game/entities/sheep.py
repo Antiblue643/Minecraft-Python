@@ -43,7 +43,11 @@ class Sheep(Animal):
             return 7
         if roll < 15:
             return 8
-        return 0
+        if roll < 18:
+            return 12
+        next_int_500 = getattr(rng, "next_int", None)
+        pink_roll = int(next_int_500(500)) if callable(next_int_500) else int(rng.randrange(500))
+        return 6 if pink_roll == 0 else 0
 
     def set_fleece_color(self, color: int) -> None:
         self.fleece_color = int(color) & 15

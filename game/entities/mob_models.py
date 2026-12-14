@@ -556,12 +556,124 @@ class ModelGhast:
         for part in self.parts:
             part.render(scale)
 
+
+class ModelWolf:
+
+    def __init__(self):
+        kwargs = {"texture_width": 64, "texture_height": 32}
+        self.entity = None
+        self.render_partial = 0.0
+        self.head = ModelPart(0, 0, -3, -3, -2, 6, 6, 4, **kwargs)
+        self.head.set_rotation_point(-1.0, 13.5, -7.0)
+        self.right_ear = ModelPart(16, 14, -3, -5, 0, 2, 2, 1, **kwargs)
+        self.right_ear.set_rotation_point(0.0, 0.0, 0.0)
+        self.left_ear = ModelPart(16, 14, 1, -5, 0, 2, 2, 1, **kwargs)
+        self.left_ear.set_rotation_point(0.0, 0.0, 0.0)
+        self.snout = ModelPart(0, 10, -2, 0, -5, 3, 3, 4, **kwargs)
+        self.snout.set_rotation_point(0.5, 0.0, 0.0)
+        self.head.children.extend((self.right_ear, self.left_ear, self.snout))
+
+        self.body = ModelPart(18, 14, -4, -2, -3, 6, 9, 6, **kwargs)
+        self.body.set_rotation_point(0.0, 14.0, 2.0)
+        self.mane = ModelPart(21, 0, -4, -3, -3, 8, 6, 7, **kwargs)
+        self.mane.set_rotation_point(-1.0, 14.0, 2.0)
+
+        self.leg1 = ModelPart(0, 18, -1, 0, -1, 2, 8, 2, **kwargs)
+        self.leg1.set_rotation_point(-2.5, 16.0, 7.0)
+        self.leg2 = ModelPart(0, 18, -1, 0, -1, 2, 8, 2, **kwargs)
+        self.leg2.set_rotation_point(0.5, 16.0, 7.0)
+        self.leg3 = ModelPart(0, 18, -1, 0, -1, 2, 8, 2, **kwargs)
+        self.leg3.set_rotation_point(-2.5, 16.0, -4.0)
+        self.leg4 = ModelPart(0, 18, -1, 0, -1, 2, 8, 2, **kwargs)
+        self.leg4.set_rotation_point(0.5, 16.0, -4.0)
+
+        self.tail = ModelPart(9, 18, -1, 0, -1, 2, 8, 2, **kwargs)
+        self.tail.set_rotation_point(-1.0, 12.0, 8.0)
+        self.parts = (
+            self.head, self.body, self.mane, self.leg1, self.leg2,
+            self.leg3, self.leg4, self.tail,
+        )
+
+    def set_entity(self, entity) -> None:
+        self.entity = entity
+
+    def set_rotation_angles(
+        self, limb_swing, limb_amount, age_in_ticks, net_head_yaw, head_pitch
+    ):
+        entity = self.entity
+        sitting = bool(getattr(entity, "sitting", False))
+        angry = bool(getattr(entity, "angry", False))
+        self.head.rotate_angle_y = math.radians(net_head_yaw)
+        self.head.rotate_angle_x = math.radians(head_pitch)
+        for child in (self.right_ear, self.left_ear, self.snout):
+            child.rotate_angle_x = 0.0
+            child.rotate_angle_y = 0.0
+            child.rotate_angle_z = 0.0
+        self.tail.rotate_angle_y = 0.0 if angry else math.cos(limb_swing * 0.6662) * 1.4 * limb_amount
+        tail_angle = getattr(entity, "get_tail_angle", None)
+        self.tail.rotate_angle_x = float(tail_angle()) if callable(tail_angle) else math.pi * 0.2
+
+        partial = max(0.0, min(1.0, float(getattr(self, "render_partial", 0.0))))
+        interest_angle = getattr(entity, "get_interest_angle", None)
+        interest_roll = float(interest_angle(partial)) if callable(interest_angle) else 0.0
+        shake_angle = getattr(entity, "get_shake_angle", None)
+        shake_roll = (
+            (lambda offset: float(shake_angle(partial, offset)))
+            if callable(shake_angle) else (lambda offset: 0.0)
+        )
+        head_roll = interest_roll + shake_roll(0.0)
+        self.head.rotate_angle_z = head_roll
+        self.mane.rotate_angle_z = shake_roll(-0.08)
+        self.body.rotate_angle_z = shake_roll(-0.16)
+        self.tail.rotate_angle_z = shake_roll(-0.2)
+
+        if sitting:
+            self.mane.set_rotation_point(-1.0, 16.0, -3.0)
+            self.mane.rotate_angle_x = math.pi * 0.4
+            self.mane.rotate_angle_y = 0.0
+            self.body.set_rotation_point(0.0, 18.0, 0.0)
+            self.body.rotate_angle_x = math.pi * 0.25
+            self.tail.set_rotation_point(-1.0, 21.0, 6.0)
+            self.leg1.set_rotation_point(-2.5, 22.0, 2.0)
+            self.leg1.rotate_angle_x = math.pi * 1.5
+            self.leg2.set_rotation_point(0.5, 22.0, 2.0)
+            self.leg2.rotate_angle_x = math.pi * 1.5
+            self.leg3.set_rotation_point(-2.49, 17.0, -4.0)
+            self.leg3.rotate_angle_x = math.pi * 1.85
+            self.leg4.set_rotation_point(0.51, 17.0, -4.0)
+            self.leg4.rotate_angle_x = math.pi * 1.85
+        else:
+            self.body.set_rotation_point(0.0, 14.0, 2.0)
+            self.body.rotate_angle_x = math.pi * 0.5
+            self.mane.set_rotation_point(-1.0, 14.0, -3.0)
+            self.mane.rotate_angle_x = self.body.rotate_angle_x
+            self.tail.set_rotation_point(-1.0, 12.0, 8.0)
+            self.leg1.set_rotation_point(-2.5, 16.0, 7.0)
+            self.leg2.set_rotation_point(0.5, 16.0, 7.0)
+            self.leg3.set_rotation_point(-2.5, 16.0, -4.0)
+            self.leg4.set_rotation_point(0.5, 16.0, -4.0)
+            self.leg1.rotate_angle_x = math.cos(limb_swing * 0.6662) * 1.4 * limb_amount
+            self.leg2.rotate_angle_x = math.cos(limb_swing * 0.6662 + math.pi) * 1.4 * limb_amount
+            self.leg3.rotate_angle_x = math.cos(limb_swing * 0.6662 + math.pi) * 1.4 * limb_amount
+            self.leg4.rotate_angle_x = math.cos(limb_swing * 0.6662) * 1.4 * limb_amount
+
+    def render(
+        self, limb_swing, limb_amount, age_in_ticks, net_head_yaw, head_pitch,
+        scale: float = _UNIT,
+    ) -> None:
+        self.set_rotation_angles(
+            limb_swing, limb_amount, age_in_ticks, net_head_yaw, head_pitch,
+        )
+        for part in self.parts:
+            part.render(scale)
+
 _model_cache: dict[str, object] = {}
 
 def _get_model(kind: str):
     if kind not in _model_cache:
         factories = {
             "pig": ModelPig,
+            "wolf": ModelWolf,
             "pig_saddle": lambda: ModelPig(inflate=0.5),
             "sheep": ModelSheep,
             "sheep_fur": ModelSheepFur,
@@ -649,6 +761,9 @@ def render_mob_model(
         net_head -= 360.0
 
     model = _get_model(model_kind)
+    if model_kind == "wolf":
+        model.set_entity(entity)
+        model.render_partial = float(partial)
     squid_tentacle_angle = 0.0
     squid_yaw_animation = 0.0
     if model_kind == "squid":
@@ -742,6 +857,13 @@ def render_mob_model(
     except Exception:
         brightness = 1.0
     brightness = max(0.0, min(1.0, brightness))
+    if model_kind == "wolf":
+        wet_brightness = getattr(entity, "get_wet_brightness", None)
+        if callable(wet_brightness):
+            try:
+                brightness *= max(0.0, min(1.0, float(wet_brightness(partial))))
+            except (TypeError, ValueError):
+                pass
     glColor4f(brightness, brightness, brightness, 1.0)
     glDisable(GL_CULL_FACE)
     glEnable(GL_DEPTH_TEST)

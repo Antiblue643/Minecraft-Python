@@ -1401,6 +1401,7 @@ class WorldSave:
             from game.entities.slime import Slime
             from game.entities.ghast import Ghast
             from game.entities.squid import Squid
+            from game.entities.wolf import Wolf
             cls._LIVING_MOB_TYPES = {
                 legacy_entity_id("mob"): Mob,
                 legacy_entity_id("monster"): Monster,
@@ -1411,6 +1412,7 @@ class WorldSave:
                 legacy_entity_id("sheep"): Sheep,
                 legacy_entity_id("cow"): Cow,
                 legacy_entity_id("chicken"): Chicken,
+                legacy_entity_id("wolf"): Wolf,
                 legacy_entity_id("skeleton"): Skeleton,
                 legacy_entity_id("spider"): Spider,
                 legacy_entity_id("creeper"): Creeper,
@@ -1434,6 +1436,7 @@ class WorldSave:
             ("zombie_pigman", registry[legacy_entity_id("zombie_pigman")]),
             ("zombie", registry[legacy_entity_id("zombie")]),
             ("pig", registry[legacy_entity_id("pig")]),
+            ("wolf", registry[legacy_entity_id("wolf")]),
             ("sheep", registry[legacy_entity_id("sheep")]),
             ("cow", registry[legacy_entity_id("cow")]),
             ("chicken", registry[legacy_entity_id("chicken")]),
@@ -1695,6 +1698,10 @@ class WorldSave:
                 record["Color"] = tag.Byte(int(getattr(entity, "fleece_color", 0)) & 15)
             if save_id == legacy_entity_id("pig"):
                 record["Saddle"] = tag.Byte(1 if getattr(entity, "saddled", False) else 0)
+            if save_id == legacy_entity_id("wolf"):
+                record["Angry"] = tag.Byte(1 if getattr(entity, "angry", False) else 0)
+                record["Sitting"] = tag.Byte(1 if getattr(entity, "sitting", False) else 0)
+                record["Owner"] = tag.String(str(getattr(entity, "owner", "") or ""))
             if save_id == legacy_entity_id("slime"):
                 record["Size"] = tag.Int(max(0, int(getattr(entity, "slime_size", 1)) - 1))
             if save_id == legacy_entity_id("zombie_pigman"):
@@ -1828,6 +1835,9 @@ class WorldSave:
                     "sheared": bool(_as_int(entry, "Sheared")),
                     "fleece_color": _as_int(entry, "Color") & 15,
                     "saddled": bool(_as_int(entry, "Saddle")),
+                    "wolf_angry": bool(_as_int(entry, "Angry")),
+                    "wolf_sitting": bool(_as_int(entry, "Sitting")),
+                    "wolf_owner": str(entry.get("Owner", "") or "")[:16],
                     "fuse": max(0, _as_int(entry, "McpyFuse")),
                     "anger": max(0, _as_int(entry, "Anger")),
                     "slime_size": max(1, _as_int(entry, "Size") + 1),
@@ -1891,6 +1901,12 @@ class WorldSave:
             "air": max(-19, min(300, _as_int(player_tag, "Air", 300))),
             "fire_ticks": max(-20, min(32767, _as_int(player_tag, "Fire", 0))),
             "gamemode": _as_int(player_tag, "McpyGamemode"),
+            "spawn_coordinate": (
+                (_as_int(player_tag, "SpawnX"), _as_int(player_tag, "SpawnY"),
+                 _as_int(player_tag, "SpawnZ"))
+                if all(key in player_tag for key in ("SpawnX", "SpawnY", "SpawnZ"))
+                else None
+            ),
             "selected_slot": 0,
             "inventory": inventory,
         }
@@ -1909,6 +1925,10 @@ class WorldSave:
         player.air = max(-19, min(300, int(state.get("air", 300))))
         player._fire_ticks = max(-20, min(32767, int(state.get("fire_ticks", 0))))
         player.gamemode = int(state.get("gamemode", getattr(player, "gamemode", 0)))
+        spawn_coordinate = state.get("spawn_coordinate")
+        player.spawn_coordinate = (
+            tuple(int(v) for v in spawn_coordinate) if spawn_coordinate else None
+        )
         player.inventory.current_item = 0
         from game.entities.item import ItemStack
         player.inventory.main[:] = [None] * len(player.inventory.main)
@@ -2024,7 +2044,7 @@ class WorldSave:
             float(feet[1]) + 1.62,
             float(feet[2]) + 0.5,
         ]
-        return tag.Compound({
+        record = tag.Compound({
             "Pos": _float_list(tag, "Double", java_pos),
             "Motion": _float_list(tag, "Double", state.get("motion", [0.0, 0.0, 0.0])),
             "Rotation": _float_list(tag, "Float", _port_rotation_to_java(
@@ -2040,6 +2060,12 @@ class WorldSave:
             "McpyGamemode": tag.Int(int(state.get("gamemode", 0))),
             "McpyInventory": tag.List[tag.Compound](custom_inventory),
         })
+        spawn_coordinate = state.get("spawn_coordinate")
+        if spawn_coordinate:
+            record["SpawnX"] = tag.Int(int(spawn_coordinate[0]))
+            record["SpawnY"] = tag.Int(int(spawn_coordinate[1]))
+            record["SpawnZ"] = tag.Int(int(spawn_coordinate[2]))
+        return record
 
     def _encode_player(self, player, tag):
         inventory_tags = []
@@ -2080,6 +2106,11 @@ class WorldSave:
             "McpyGamemode": tag.Int(int(getattr(player, "gamemode", 0))),
             "McpyInventory": tag.List[tag.Compound](custom_inventory),
         })
+        spawn_coordinate = getattr(player, "spawn_coordinate", None)
+        if spawn_coordinate:
+            record["SpawnX"] = tag.Int(int(spawn_coordinate[0]))
+            record["SpawnY"] = tag.Int(int(spawn_coordinate[1]))
+            record["SpawnZ"] = tag.Int(int(spawn_coordinate[2]))
         return record
 
     @staticmethod

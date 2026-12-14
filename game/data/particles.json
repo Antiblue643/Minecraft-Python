@@ -77,6 +77,10 @@
     "note": {
       "class": "NoteParticle",
       "arguments": "motion"
+    },
+    "heart": {
+      "class": "HeartParticle",
+      "arguments": "motion"
     }
   }
 }

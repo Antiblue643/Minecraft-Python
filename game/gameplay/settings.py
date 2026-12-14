@@ -201,7 +201,7 @@ class GameSettings:
         self.key_right = KeyBinding("Right", pg.K_d)
         self.key_jump = KeyBinding("Jump", pg.K_SPACE)
         self.key_sneak = KeyBinding("Sneak", pg.K_LSHIFT)
-        self.key_inventory = KeyBinding("Inventory", pg.K_i)
+        self.key_inventory = KeyBinding("Inventory", pg.K_e)
         self.key_drop = KeyBinding("Drop", pg.K_q)
         self.key_chat = KeyBinding("Chat", pg.K_t)
         self.key_toggle_fog = KeyBinding("Toggle fog", pg.K_f)

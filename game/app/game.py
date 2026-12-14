@@ -565,6 +565,9 @@ class Game(GameInputMixin, GamePerformanceMixin, GameLoopMixin):
             )
             self.world.set_spawn_from_player(self.player)
 
+        from game.app.mods import normalize_player_gamemode
+        normalize_player_gamemode(self.player)
+
         self.spawn_pos = (
             float(self.world.spawn_x),
             float(self.world.spawn_y) - 0.5,
@@ -1052,20 +1055,50 @@ class Game(GameInputMixin, GamePerformanceMixin, GameLoopMixin):
             self.display_gui_screen(None)
             return
 
+        bed_spawn = None
         if _spawn_override is not None:
             spawn = tuple(float(value) for value in _spawn_override[:3])
         else:
-            spawn = getattr(self, "spawn_pos", None)
-            if spawn is None:
-                spawn = self.world.find_spawn_position()
-            spawn = self._safe_spawn_position(spawn)
-        self.spawn_pos = tuple(spawn)
-        self.spawn_y = float(spawn[1])
+            bed_spawn = self._bed_respawn_position()
+            if bed_spawn is not None:
+                spawn = bed_spawn
+            else:
+                spawn = getattr(self, "spawn_pos", None)
+                if spawn is None:
+                    spawn = self.world.find_spawn_position()
+                spawn = self._safe_spawn_position(spawn)
+        if bed_spawn is None:
+            self.spawn_pos = tuple(spawn)
+            self.spawn_y = float(spawn[1])
         self.player.respawn_at(spawn)
         force = getattr(self.world, "force_chunks_around", None)
         if callable(force):
             force(spawn[0], spawn[2])
         self.display_gui_screen(None)
+
+    def _bed_respawn_position(self):
+        player = self.player
+        coord = getattr(player, "spawn_coordinate", None)
+        world = self.world
+        if coord is None or world is None or bool(getattr(world, "is_hell_world", False)):
+            return None
+        from game.block.bed import bed_exit_position, bed_head_position
+        bx, by, bz = (int(v) for v in coord)
+        force = getattr(world, "force_chunks_around", None)
+        if callable(force):
+            force(bx, bz)
+        position = None
+        if world.get_block_type(bx, by, bz) == "bed":
+            meta = int(world.get_metadata(bx, by, bz)) & 15
+            position = bed_exit_position(world, bx, by, bz, meta)
+            hx, hy, hz = bed_head_position(bx, by, bz, meta)
+            if position == (float(hx), float(hy) + 0.6, float(hz)):
+                position = None
+        if position is None:
+            player.spawn_coordinate = None
+            from game.localization import translate
+            self.add_chat_message(translate("tile.bed.notValid"))
+        return position
 
     def _bind_player(self, player):
         if player is None:

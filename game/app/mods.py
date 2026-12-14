@@ -173,6 +173,34 @@ def is_mod_enabled(identifier, default=False):
     return bool(load_mod_config(identifier, {"enabled": bool(default)}).get("enabled", default))
 
 
+def is_mod_loaded(identifier):
+    return identifier in _LOADED_MODULES
+
+
+def normalize_player_gamemode(player):
+    if player is None:
+        return False
+    try:
+        gamemode = int(getattr(player, "gamemode", 0))
+    except (TypeError, ValueError):
+        gamemode = 0
+    creative_is_active = (
+        is_mod_enabled("creative", default=False)
+        and is_mod_loaded("creative")
+    )
+    if gamemode != 1 or creative_is_active:
+        return False
+
+    player.gamemode = 0
+    for attribute in (
+        "_creative_mod_active", "_creative_flight_enabled",
+        "_creative_flight_active", "_creative_noclip_active",
+    ):
+        if hasattr(player, attribute):
+            setattr(player, attribute, False)
+    return True
+
+
 def enabled_multiplayer_blocking_mods(root=None):
     blocking = []
     for mod in discover_external_mods(root):

@@ -1,7 +1,10 @@
 
 SETTINGS = ()
+CREATIVE_MOBS = ()
+
 
 def initialize(game):
+    global CREATIVE_MOBS
     from .blocks.materials import register_materials
     from .blocks.fallout import register_block as register_fallout
     from .systems.fallout_gravity import initialize as initialize_fallout_gravity
@@ -11,7 +14,7 @@ def initialize(game):
     from .blocks.magnifying_glass import initialize as initialize_magnifying_glass
     from .blocks.photon_lamp import initialize as initialize_photon_lamp
     from .blocks.tesla import initialize as initialize_tesla
-    from .entities.zapper import install_entity_hooks as install_zapper_entity_hooks
+    from .entities.zapper import Zapper, install_entity_hooks as install_zapper_entity_hooks
     from .items.corruptor_arrow import register_item, patch_bow
     from .recipes import register_recipes
     from .sound_hook import install_sound_hook
@@ -30,6 +33,12 @@ def initialize(game):
     initialize_photon_lamp(game)
     initialize_tesla(game)
     install_zapper_entity_hooks()
+    CREATIVE_MOBS = ({
+        "id": "aod:zapper",
+        "name": "Zapper",
+        "entity_type": Zapper,
+        "model_kind": "creeper",
+    },)
     install_sound_hook()
     register_item()
     register_recipes()

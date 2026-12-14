@@ -573,10 +573,12 @@ class TileEntityMobSpawner(TileEntity):
         from game.entities.giant import Giant
         from game.entities.slime import Slime
         from game.entities.squid import Squid
+        from game.entities.wolf import Wolf
 
         entities = {
             legacy_entity_id("creeper"): Creeper,
             legacy_entity_id("pig"): Pig,
+            legacy_entity_id("wolf"): Wolf,
             legacy_entity_id("sheep"): Sheep,
             legacy_entity_id("cow"): Cow,
             legacy_entity_id("chicken"): Chicken,

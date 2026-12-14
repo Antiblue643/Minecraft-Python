@@ -23,7 +23,7 @@ def wake_all_sleeping_players(world) -> None:
         if getattr(player, "is_sleeping", False):
             wake = getattr(player, "wake_up_player", None)
             if callable(wake):
-                wake(reset_timer=False, update_world_flag=False)
+                wake(reset_timer=False, update_world_flag=False, set_spawn=True)
                 woken.append(player)
     world._all_players_sleeping = False
     callback = getattr(world, "_network_sleep_cycle_callback", None)

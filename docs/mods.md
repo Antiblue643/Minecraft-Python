@@ -9,7 +9,7 @@ The project includes six bundled mods. They can be enabled or disabled from
 |---------------------------|---------------------------------------------------------------------------------|
 | **Advent of Destruction** | Adds features related to the destruction of your world!                         |
 | **Controller Support**    | Adds gamepad input and controller navigation for menus.                         |
-| **Creative Mode**         | Adds Beta 1.8-like creative mode, plus some extra debug tools.                  |
+| **Creative Mode**         | Adds Beta 1.8-like creative mode, plus some extra features.                     |
 | **Eval**                  | Adds a restricted expression evaluator to chat through `/eval` and `eval(...)`. |
 | **Herobrine**             | Adds... well... you know... (singleplayer)                                      |
 | **Skin Fix**              | Adds modern 64×64 player skins, including overlays and slim-arm support.        |
@@ -67,6 +67,41 @@ bundled `eval` mod, which provides `/eval` and `eval(...)` arguments). Enabling
 or disabling an external mod takes effect after restarting the game. Python
 mods execute with the same permissions as the game; install only mods from
 sources you trust.
+
+### Creative catalog and mob tabs
+
+Vanilla mobs are discovered automatically by scanning the `game.entities`
+modules for `Mob`-derived classes. The generic `Mob` and `Monster` classes are
+included alongside the individual mobs; the intermediate `Animal` and
+`Creature` classes are omitted. Adding a new vanilla entity module and
+implementing its normal `draw()` method is enough for it to appear in the
+Creative Mode selector; the creative mod does not need a separate mob list or
+model mapping.
+
+Mods can opt in their own mobs by exporting `CREATIVE_MOBS` from their entry
+module. Set it during `initialize(game)` after importing the entity class. Each
+entry needs a stable `id`, display `name`, and `entity_type` (a subclass of the
+game's `Mob` class):
+
+```python
+CREATIVE_MOBS = ()
+
+def initialize(game):
+    from .entities.example_mob import ExampleMob
+
+    global CREATIVE_MOBS
+    CREATIVE_MOBS = ({
+        "id": "example:example_mob",
+        "name": "Example Mob",
+        "entity_type": ExampleMob,
+    },)
+```
+
+The selector uses the entity's own `draw()` method for its preview, including
+inherited vanilla renderers and special render passes. A `model_kind` may also
+be supplied for compatibility when a mod entity inherits the generic `Mob`
+renderer and needs one of the built-in preview models. The selected entity is
+spawned through its inherited `spawn_near_player(world, player)` method.
 
 Each mod can store its own JSON settings by using
 `load_mod_config(identifier, defaults)` and `save_mod_config(identifier, config)`

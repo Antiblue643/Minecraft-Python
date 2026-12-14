@@ -5,6 +5,7 @@ from game.content_ids import legacy_entity_id
 _SPAWNER_MODELS = {
     legacy_entity_id("creeper"): ("game.entities.creeper", "Creeper", "creeper"),
     legacy_entity_id("pig"): ("game.entities.pig", "Pig", "pig"),
+    legacy_entity_id("wolf"): ("game.entities.wolf", "Wolf", "wolf"),
     legacy_entity_id("sheep"): ("game.entities.sheep", "Sheep", "sheep"),
     legacy_entity_id("cow"): ("game.entities.cow", "Cow", "cow"),
     legacy_entity_id("chicken"): ("game.entities.chicken", "Chicken", "chicken"),
